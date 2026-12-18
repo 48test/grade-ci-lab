@@ -1,4 +1,4 @@
-name: CI
+name: grade-ci
 on: push
 
 jobs:
@@ -11,39 +11,48 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Install dependencies
         run: npm install
 
-      - name: Install newman + html reporter
-        run: npm install -g newman newman-reporter-htmlextra
+      - name: Start server in background
+        run: |
+          npm start &
+          echo "SERVER_PID=$!" >> $GITHUB_ENV
 
-      - name: Write commit SHA into revision.txt
-        run: git rev-parse HEAD > revision.txt
+      - name: Wait for service ready
+        run: |
+          for i in {1..30}; do
+            if curl -s http://localhost:3000/health > /dev/null; then
+              echo "Service is up"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Install newman + html reporter
+        run: npm install -g newman newman-reporter-html
 
       - name: Run newman API test
         run: |
-          mkdir -p report
-          newman run ./postman/grade.json -r cli,htmlextra \
-          --reporter-htmlextra-export report/newman-report.html
-        continue-on-error: true
+          mkdir -p reports
+          newman run postman/grade.json -e postman/local.json \
+            --reporter junit,html \
+            --reporter-junit-export reports/newman.xml \
+            --reporter-html-export reports/newman.html
 
       - name: Package application artifact
-        run: |
-          mkdir -p app-package
-          cp -r src scripts package.json revision.txt app-package/
+        run: npm run build
 
       - name: Upload newman report
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: newman-report
-          path: report/
+          path: reports/
 
       - name: Upload application package
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-package
-          path: app-package/
+          name: app-build
+          path: dist/
