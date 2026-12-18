@@ -17,19 +17,10 @@ jobs:
         run: npm install
 
       - name: Start server in background
-        run: |
-          npm start &
-          echo "SERVER_PID=$!" >> $GITHUB_ENV
+        run: npm start &
 
       - name: Wait for service ready
-        run: |
-          for i in {1..30}; do
-            if curl -s http://localhost:3000/health > /dev/null; then
-              echo "Service is up"
-              break
-            fi
-            sleep 1
-          done
+        run: sleep 5
 
       - name: Install newman + html reporter
         run: npm install -g newman newman-reporter-html
@@ -37,8 +28,8 @@ jobs:
       - name: Run newman API test
         run: |
           mkdir -p reports
-          newman run postman/grade.json -e postman/local.json \
-            --reporter junit,html \
+          newman run ./postman/grade.json -e postman/local.json \
+            --reporters junit,html \
             --reporter-junit-export reports/newman.xml \
             --reporter-html-export reports/newman.html
 
